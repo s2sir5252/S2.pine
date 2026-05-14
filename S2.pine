@@ -1,0 +1,1578 @@
+//@version=6
+indicator("THE-S2-TOOl", overlay = true, max_labels_count = 500, max_lines_count = 500, max_boxes_count = 500)
+
+//---------------------------------------------------------
+// INPUTS - Best Organized
+//---------------------------------------------------------
+
+// 🎯 TRADING SETTINGS
+grpTrade = "🎯 Trading Settings"
+slTicks           = input.int(500, "Stop Loss (ticks)", minval = 1, group = grpTrade)
+tpTicks           = input.int(500, "Take Profit (ticks)", minval = 1, group = grpTrade)
+spreadTicks       = input.int(0, "Spread (ticks)", minval = 0, maxval = 100, group = grpTrade, tooltip = "Spread affects SL - makes SL trigger earlier")
+signalDistanceTicks = input.int(1, "Signal Distance (ticks)", minval = 1, maxval = 100, group = grpTrade)
+
+// ⚖️ BREAKEVEN SETTINGS
+grpBreakeven = "⚖️ Breakeven Settings"
+enableBreakeven   = input.bool(true, "Enable Breakeven?", group = grpBreakeven, tooltip = "When price TOUCHES X% of TP and returns to Entry, exit at Breakeven")
+breakevenPercent  = input.float(50.0, "Breakeven Trigger %", minval = 10.0, maxval = 90.0, step = 5.0, group = grpBreakeven)
+
+// 🔄 2-CYCLE SYSTEM
+grpTwoCycle = "🔄 2-Cycle System"
+enableTwoCycle = input.bool(true, "Enable 2-Cycle?", group = grpTwoCycle, tooltip = "After 3 consecutive losses, 2nd cycle starts with different color")
+
+// 👁️ DISPLAY SETTINGS
+grpDisplay = "👁️ Display Settings"
+showAllSignals   = input.bool(true, "Show BUY/SELL Labels?", group = grpDisplay)
+showBoxes        = input.bool(true, "Show TP/SL Boxes?", group = grpDisplay)
+showTPSLLabels   = input.bool(true, "Show TP/SL Labels?", group = grpDisplay)
+boxFillPercent   = input.int(40, "Box Fill %", minval = 0, maxval = 100, group = grpDisplay)
+boxTransp        = 100 - boxFillPercent
+
+// 🏆 WIN MARKER SETTINGS
+grpWinMarker = "🏆 WIN Marker Settings"
+showTPMarkers   = input.bool(true, "Show WIN Markers?", group = grpWinMarker)
+buyTPDesign     = input.string("🏆 Trophy", "BUY WIN Design", 
+    options = ["🏆 Trophy", "🎖️ Badge", "💎 Diamond", "⭐ Star", "🎯 Target", "💰 Money", "🔥 Fire", "✅ Check", "🚀 Rocket"], group = grpWinMarker)
+sellTPDesign    = input.string("🏆 Trophy", "SELL WIN Design", 
+    options = ["🏆 Trophy", "🎖️ Badge", "💎 Diamond", "⭐ Star", "🎯 Target", "💰 Money", "🔥 Fire", "✅ Check", "🚀 Rocket"], group = grpWinMarker)
+tpLabelSize     = input.string("normal", "Label Size", options = ["tiny", "small", "normal", "large"], group = grpWinMarker)
+
+// 📊 S2 PANEL SETTINGS
+grpPanel = "📊 S2 Panel Settings"
+showPanel       = input.bool(true, "Show S2 Panel?", group = grpPanel)
+panelPosition   = input.string("Top Right", "Position", options = ["Top Right", "Top Left", "Bottom Right", "Bottom Left", "Middle Right", "Middle Left"], group = grpPanel)
+panelSize       = input.string("Normal", "Size", options = ["Small", "Normal", "Large"], group = grpPanel)
+
+// 📈 STATS PERIOD SETTINGS
+grpStatsPeriod = "📈 Stats Period Settings"
+statsPeriodType  = input.string("Hours", "Period Type", options = ["Hours"], group = grpStatsPeriod)
+statsPeriodValue = input.int(24, "Period Value", minval = 1, maxval = 365, group = grpStatsPeriod)
+
+// 📊 S2 STATUS SECTION OPTIONS
+grpStatsSection = "📊 S2 Status Options"
+showStatsSection      = input.bool(true, "Show Status Section?", group = grpStatsSection)
+showStatsPeriod       = input.bool(true, "📅 Show Period", group = grpStatsSection)
+showStatsTotalTrades  = input.bool(true, "📊 Show Total Trades", group = grpStatsSection)
+showStatsTPWins       = input.bool(true, "🎯 Show TP Wins", group = grpStatsSection)
+showStatsBreakevens   = input.bool(true, "⚖️ Show Breakevens", group = grpStatsSection)
+showStatsLosses       = input.bool(true, "❌ Show Losses", group = grpStatsSection)
+showStatsWinRate      = input.bool(true, "📈 Show Win Rate", group = grpStatsSection)
+showStatsBuyHighStep  = input.bool(true, "🟢 Show Buy High Step", group = grpStatsSection)
+showStatsSellHighStep = input.bool(true, "🔴 Show Sell High Step", group = grpStatsSection)
+showStatsCombinedHighStep = input.bool(true, "🌟 Show Combined High Step", group = grpStatsSection)
+
+showStatsStatus       = input.bool(true, "🟢 Show Current Status", group = grpStatsSection)
+showStatsLotCalc      = input.bool(true, "📊 Show Lot Calculator", group = grpStatsSection)
+
+// 🏆 WIN STEP SETTINGS
+grpWinStep = "🏆 Win Step Stats"
+showWinStepStats      = input.bool(true, "Show Win Step Stats?", group = grpWinStep)
+winStepThreshold      = input.int(3, "Win Step Threshold", minval = 1, maxval = 10, group = grpWinStep, tooltip = "Count wins for step 1 to N")
+
+grpTimeZone = "🕐 Time Zone"
+timeZoneOffset = input.string("+5:30 (India)", "Time Zone", 
+    options = ["UTC", "+5:30 (India)", "+8:00 (China)", "+9:00 (Japan)", "+1:00 (Europe)", "-5:00 (EST)", "-8:00 (PST)"], group = grpTimeZone)
+
+// ====== WATERMARK SETTINGS ======
+grpWatermark = "🏷️ Watermark Settings"
+showWatermark      = input.bool(true, "Show Watermark?", group = grpWatermark)
+watermarkSize      = input.string("Large", "Watermark Size", options = ["Tiny", "Small", "Normal", "Large", "Huge"], group = grpWatermark)
+watermarkPosition  = input.string("Bottom Center", "Watermark Position", 
+                      options = ["Bottom Center", "Bottom Left", "Bottom Right", "Top Center", "Top Left", "Top Right"], 
+                      group = grpWatermark)
+
+// ====== ALERT SETTINGS ======
+grpAlerts = "🔔 Alert Settings"
+enableAlerts = input.bool(true, "Enable Alerts?", group = grpAlerts)
+
+// Tick -> price
+tickSize     = syminfo.mintick
+slPoints     = slTicks * tickSize
+tpPoints     = tpTicks * tickSize
+spreadPoints = spreadTicks * tickSize
+signalDistancePoints = signalDistanceTicks * tickSize
+
+//---------------------------------------------------------
+// Period Calculation
+//---------------------------------------------------------
+int msPerMinute = 60 * 1000
+int msPerHour = 60 * msPerMinute
+int msPerDay  = 24 * msPerHour
+int msPerYear = 365 * msPerDay
+
+getPeriodMs() =>
+    statsPeriodValue * msPerHour
+
+//---------------------------------------------------------
+// HELPER FUNCTIONS
+//---------------------------------------------------------
+getPanelPosition() =>
+    switch panelPosition
+        "Top Right"    => position.top_right
+        "Top Left"     => position.top_left
+        "Bottom Right" => position.bottom_right
+        "Bottom Left"  => position.bottom_left
+        "Middle Right" => position.middle_right
+        "Middle Left"  => position.middle_left
+        => position.top_right
+
+getWatermarkPosition() =>
+    switch watermarkPosition
+        "Bottom Center" => position.bottom_center
+        "Bottom Left"   => position.bottom_left
+        "Bottom Right"  => position.bottom_right
+        "Top Center"    => position.top_center
+        "Top Left"      => position.top_left
+        "Top Right"     => position.top_right
+        => position.bottom_center
+
+getWatermarkSize() =>
+    switch watermarkSize
+        "Tiny"   => size.tiny
+        "Small"  => size.small
+        "Normal" => size.normal
+        "Large"  => size.large
+        "Huge"   => size.huge
+        => size.large
+
+formatDateTime(int ts) =>
+    int offset = 0
+    string tzLabel = "UTC"
+    
+    switch timeZoneOffset
+        "+5:30 (India)" => 
+            offset := 19800000
+            tzLabel := "IST"
+        "+8:00 (China)" => 
+            offset := 28800000
+            tzLabel := "CST"
+        "+9:00 (Japan)" => 
+            offset := 32400000
+            tzLabel := "JST"
+        "+1:00 (Europe)" => 
+            offset := 3600000
+            tzLabel := "CET"
+        "-5:00 (EST)" => 
+            offset := -18000000
+            tzLabel := "EST"
+        "-8:00 (PST)" => 
+            offset := -28800000
+            tzLabel := "PST"
+        "UTC" =>
+            offset := 0
+            tzLabel := "UTC"
+    
+    int adjustedTime = ts + offset
+    str.format("{0,date,dd-MMM-yy HH:mm} " + tzLabel, adjustedTime)
+
+formatTimeOnly(int ts) =>
+    int offset = 0
+    
+    switch timeZoneOffset
+        "+5:30 (India)" => offset := 19800000
+        "+8:00 (China)" => offset := 28800000
+        "+9:00 (Japan)" => offset := 32400000
+        "+1:00 (Europe)" => offset := 3600000
+        "-5:00 (EST)" => offset := -18000000
+        "-8:00 (PST)" => offset := -28800000
+        "UTC" => offset := 0
+    
+    int adjustedTime = ts + offset
+    str.format("{0,time,HH:mm}", adjustedTime)
+
+//---------------------------------------------------------
+// CANDLE INFO
+//---------------------------------------------------------
+isGreen     = close > open
+isRed       = close < open
+
+//---------------------------------------------------------
+// STATE VARIABLES
+//---------------------------------------------------------
+var bool  longActive  = false
+var float longEntry   = na
+var float longSL      = na
+var float longTP      = na
+var float long50Level = na
+var float longOriginalSL = na
+
+var bool  shortActive = false
+var float shortEntry  = na
+var float shortSL     = na
+var float shortTP     = na
+var float short50Level = na
+var float shortOriginalSL = na
+
+// ✅ 50% Touch Tracking for Breakeven
+var bool long50Touched = false
+var bool short50Touched = false
+
+// Individual side loss streaks
+var int longLossStreak  = 0
+var int shortLossStreak = 0
+
+// ✅ 2-Cycle System
+var bool longInSecondCycle  = false
+var bool shortInSecondCycle = false
+
+var int longLastStepBefore2nd  = 0
+var int shortLastStepBefore2nd = 0
+var int longStepAt2ndCycleExit  = 0
+var int shortStepAt2ndCycleExit = 0
+
+var int lastLongExitBar  = -999
+var int lastShortExitBar = -999
+
+var int longEntryBar  = na
+var int shortEntryBar = na
+
+var int longEntryStep  = 1
+var int shortEntryStep = 1
+
+var int longEntryTime  = na
+var int shortEntryTime = na
+
+// ✅ Lot Size Variables (Cycle 1 only)
+var float longLotSize  = 0.01
+var float shortLotSize = 0.01
+
+// Combined Step Counter (har entry par +1, sirf WIN par reset)
+var int combinedStep = 0
+
+// ✅ CONCURRENT TRADE TRACKING - FIXED
+var int longCombinedStepAtEntry = 1
+var int shortCombinedStepAtEntry = 1
+
+var bool longEnteredConcurrently = false
+var bool shortEnteredConcurrently = false
+
+// ✅ Track if opposite side is running at entry (for shift calculation)
+var int longOpenedWhileShortRunning = 0  // 1 if short was running when long opened
+var int shortOpenedWhileLongRunning = 0  // 1 if long was running when short opened
+
+// ✅ Store the step of opposite trade for shift
+var int oppositeStepForLongShift = 0
+var int oppositeStepForShortShift = 0
+
+//---------------------------------------------------------
+// TRADE HISTORY ARRAYS
+//---------------------------------------------------------
+var array<int>   allTradeTimestamps    = array.new_int()
+var array<bool>  allTradeIsWin         = array.new_bool()
+var array<bool>  allTradeIsLong        = array.new_bool()
+var array<int>   allTradeSteps         = array.new_int()
+var array<int>   allTradeEntryTimes    = array.new_int()
+var array<int>   allTradeCombinedSteps = array.new_int()
+var array<int>   allTradeExitType      = array.new_int()  // 0=Loss, 1=TP Win, 2=Breakeven
+var array<float> allTradeLotSizes      = array.new_float()
+var array<bool>  allTradeWasCycle1     = array.new_bool()
+
+//---------------------------------------------------------
+// BOX + LABELS
+//---------------------------------------------------------
+var box   longRiskBox    = na
+var box   longRewardBox  = na
+
+var box   shortRiskBox    = na
+var box   shortRewardBox  = na
+
+var label longTPLabel   = na
+var label longSLLabel   = na
+var label shortTPLabel  = na
+var label shortSLLabel  = na
+
+//---------------------------------------------------------
+// SIGNAL HISTORY
+//---------------------------------------------------------
+var array<int>   sigBar       = array.new_int()
+var array<bool>  sigIsBuy     = array.new_bool()
+var array<float> sigY         = array.new_float()
+var array<int>   sigStep      = array.new_int()
+var array<int>   sigCombStep  = array.new_int()
+var array<int>   sigTimestamp = array.new_int()
+var array<label> sigLabels    = array.new_label()
+var array<float> sigLotSize   = array.new_float()
+var array<bool>  sigWasCycle1 = array.new_bool()
+
+var label lastBuyLabel1   = na
+var label lastBuyLabel2   = na
+var label lastSellLabel1  = na
+var label lastSellLabel2  = na
+
+var label longStepLabel  = na
+var int   longSigIndex   = na
+var label shortStepLabel = na
+var int   shortSigIndex  = na
+
+//---------------------------------------------------------
+// TP HIT MARKERS
+//---------------------------------------------------------
+var array<label> buyWinLabels     = array.new_label()
+var array<int>   buyWinTimestamps = array.new_int()
+
+var array<label> sellWinLabels     = array.new_label()
+var array<int>   sellWinTimestamps = array.new_int()
+
+//---------------------------------------------------------
+// FUNCTION: Get TP Design
+//---------------------------------------------------------
+getTPDesign(string design, bool isLong) =>
+    string iconText = ""
+    string labelText = ""
+    color mainColor = color.green
+    
+    switch design
+        "🏆 Trophy" =>
+            iconText := "🏆"
+            labelText := isLong ? "BUY WIN" : "SELL WIN"
+            mainColor := isLong ? #4ade80 : #f87171
+        "🎖️ Badge" =>
+            iconText := "🎖️"
+            labelText := isLong ? "BUY WIN" : "SELL WIN"
+            mainColor := isLong ? #FFD700 : #FF6347
+        "💎 Diamond" =>
+            iconText := "💎"
+            labelText := isLong ? "BUY WIN" : "SELL WIN"
+            mainColor := isLong ? #00CED1 : #FF69B4
+        "⭐ Star" =>
+            iconText := "⭐"
+            labelText := isLong ? "BUY WIN" : "SELL WIN"
+            mainColor := isLong ? #FFD700 : #FFA500
+        "🎯 Target" =>
+            iconText := "🎯"
+            labelText := isLong ? "BUY HIT!" : "SELL HIT!"
+            mainColor := isLong ? #32CD32 : #FF4500
+        "💰 Money" =>
+            iconText := "💰"
+            labelText := isLong ? "BUY WIN" : "SELL WIN"
+            mainColor := isLong ? #32CD32 : #DC143C
+        "🔥 Fire" =>
+            iconText := "🔥"
+            labelText := isLong ? "BUY WIN" : "SELL WIN"
+            mainColor := isLong ? #FF8C00 : #FF4500
+        "✅ Check" =>
+            iconText := "✅"
+            labelText := isLong ? "BUY WIN" : "SELL WIN"
+            mainColor := isLong ? #00FF00 : #FF6B6B
+        "🚀 Rocket" =>
+            iconText := "🚀"
+            labelText := isLong ? "BUY WIN" : "SELL WIN"
+            mainColor := isLong ? #00BFFF : #FF1493
+    [iconText, labelText, mainColor]
+
+//---------------------------------------------------------
+// FUNCTION: Create BUY WIN Marker
+//---------------------------------------------------------
+createBuyWinMarker(int barIdx, float highPrice, int tradeTime) =>
+    if showTPMarkers
+        float markerY = highPrice + signalDistancePoints
+        
+        [iconText, labelText, mainColor] = getTPDesign(buyTPDesign, true)
+        
+        string finalText = iconText + "\n" + labelText
+        
+        label winLabel = label.new(
+            x = barIdx, y = markerY,
+            xloc = xloc.bar_index, yloc = yloc.price,
+            text = finalText,
+            style = label.style_label_down,
+            color = color.new(mainColor, 20),
+            textcolor = color.white,
+            size = tpLabelSize == "tiny" ? size.tiny : tpLabelSize == "small" ? size.small : tpLabelSize == "large" ? size.large : size.normal)
+        
+        array.push(buyWinLabels, winLabel)
+        array.push(buyWinTimestamps, tradeTime)
+
+//---------------------------------------------------------
+// FUNCTION: Create SELL WIN Marker
+//---------------------------------------------------------
+createSellWinMarker(int barIdx, float lowPrice, int tradeTime) =>
+    if showTPMarkers
+        float markerY = lowPrice - signalDistancePoints
+        
+        [iconText, labelText, mainColor] = getTPDesign(sellTPDesign, false)
+        
+        string finalText = iconText + "\n" + labelText
+        
+        label winLabel = label.new(
+            x = barIdx, y = markerY,
+            xloc = xloc.bar_index, yloc = yloc.price,
+            text = finalText,
+            style = label.style_label_up,
+            color = color.new(mainColor, 20),
+            textcolor = color.white,
+            size = tpLabelSize == "tiny" ? size.tiny : tpLabelSize == "small" ? size.small : tpLabelSize == "large" ? size.large : size.normal)
+        
+        array.push(sellWinLabels, winLabel)
+        array.push(sellWinTimestamps, tradeTime)
+
+//---------------------------------------------------------
+// FUNCTION: Get Label Text with Lot Size (Cycle 1) or without (Cycle 2)
+//---------------------------------------------------------
+getLabelText(bool isBuy, int singleStep, float lotSize, bool isCycle1, int combinedStep) =>
+    string combText = isCycle1 and combinedStep > 0 ? "-C" + str.tostring(combinedStep) : ""
+    string lotText = isCycle1 ? "\n" + str.tostring(lotSize, "#.##") : ""
+    isBuy ? "BUY\n" + str.tostring(singleStep) + combText + lotText : "SELL\n" + str.tostring(singleStep) + combText + lotText
+
+//---------------------------------------------------------
+// ✅ 50% TOUCH DETECTION (Based on HIGH/LOW touch)
+//---------------------------------------------------------
+bool long50TouchedThisBar = longActive and not long50Touched and high >= long50Level
+bool short50TouchedThisBar = shortActive and not short50Touched and low <= short50Level
+
+if long50TouchedThisBar
+    long50Touched := true
+    if showBoxes and not na(longRiskBox)
+        box.set_bgcolor(longRiskBox, color.new(#fbbf24, boxTransp))
+        box.set_border_color(longRiskBox, #fbbf24)
+
+if short50TouchedThisBar
+    short50Touched := true
+    if showBoxes and not na(shortRiskBox)
+        box.set_bgcolor(shortRiskBox, color.new(#fbbf24, boxTransp))
+        box.set_border_color(shortRiskBox, #fbbf24)
+
+//---------------------------------------------------------
+// EXIT CONDITIONS
+//---------------------------------------------------------
+longTPHit  = longActive and high >= longTP
+shortTPHit = shortActive and low <= shortTP
+
+bool breakevenEnabled = enableBreakeven and tpTicks >= slTicks * 2
+
+longBreakevenHit = longActive and breakevenEnabled and long50Touched and low <= longEntry
+shortBreakevenHit = shortActive and breakevenEnabled and short50Touched and high >= shortEntry
+
+longSLHit  = longActive and low <= (longOriginalSL + spreadPoints)
+shortSLHit = shortActive and high >= (shortOriginalSL - spreadPoints)
+
+longExitTP  = longTPHit
+longExitBE  = longBreakevenHit and not longTPHit
+longExitSL  = longSLHit and not longTPHit and not longBreakevenHit
+
+shortExitTP  = shortTPHit
+shortExitBE  = shortBreakevenHit and not shortTPHit
+shortExitSL  = shortSLHit and not shortTPHit and not shortBreakevenHit
+
+//---------------- LONG EXIT ----------------
+if longExitTP or longExitBE or longExitSL
+    lastLongExitBar := bar_index
+    int exitTime = time
+
+    if longExitTP
+        int longFinalStep = longEntryStep
+        int winCombinedStep = longCombinedStepAtEntry
+        bool wasIn2ndCycle = longInSecondCycle
+        
+        if enableTwoCycle and longInSecondCycle
+            combinedStep := 0
+            longStepAt2ndCycleExit := longLastStepBefore2nd + 1
+            longLossStreak := 0
+            longInSecondCycle := false
+else
+            shortLossStreak := 0
+            shortStepAt2ndCycleExit := 0
+            combinedStep := 0
+            shortLotSize := 0.01
+
+        // ✅ APPLY SHIFT TO CONCURRENT SHORT TRADE
+        if shortActive and longOpenedWhileShortRunning == 1
+            shortCombinedStepAtEntry += longEntryStep
+
+        // ✅ Update running SHORT trade on TP hit (streak broken)
+        if shortActive and not (enableTwoCycle and shortInSecondCycle)
+            array.set(sigCombStep, shortSigIndex, 0)
+            if not na(shortStepLabel)
+                float shortLot = array.size(sigLotSize) > shortSigIndex ? array.get(sigLotSize, shortSigIndex) : shortLotSize
+                bool isC1 = array.size(sigWasCycle1) > shortSigIndex ? array.get(sigWasCycle1, shortSigIndex) : true
+                string newText = getLabelText(false, shortEntryStep, shortLot, isC1, 0)
+                label.set_text(shortStepLabel, newText)
+
+        if not na(longSigIndex) and longSigIndex < array.size(sigStep)
+            array.set(sigStep, longSigIndex, longFinalStep)
+
+        if not na(longStepLabel)
+            bool wasCycle1 = not wasIn2ndCycle
+            float exitLotSize = na(longSigIndex) ? longLotSize : array.get(sigLotSize, longSigIndex)
+            string finalText = getLabelText(true, longFinalStep, exitLotSize, wasCycle1, longCombinedStepAtEntry) + " 🎯"
+            label.set_text(longStepLabel, finalText)
+        
+        array.push(allTradeTimestamps, exitTime)
+        array.push(allTradeIsWin, true)
+        array.push(allTradeIsLong, true)
+        array.push(allTradeSteps, longFinalStep)
+        array.push(allTradeEntryTimes, longEntryTime)
+        array.push(allTradeCombinedSteps, winCombinedStep)
+        array.push(allTradeExitType, 1)
+        array.push(allTradeLotSizes, longLotSize)
+        array.push(allTradeWasCycle1, not wasIn2ndCycle)
+        
+        if not wasIn2ndCycle
+            createBuyWinMarker(bar_index, high, exitTime)
+
+    else if longExitBE
+        int longFinalStep = longEntryStep
+
+        if not longInSecondCycle
+            combinedStep += 1
+
+        // ✅ Update running SHORT trade's label on BE
+        if shortActive and not (enableTwoCycle and shortInSecondCycle)
+            array.set(sigCombStep, shortSigIndex, combinedStep)
+            if not na(shortStepLabel)
+                float shortLot = array.size(sigLotSize) > shortSigIndex ? array.get(sigLotSize, shortSigIndex) : shortLotSize
+                bool isC1 = array.size(sigWasCycle1) > shortSigIndex ? array.get(sigWasCycle1, shortSigIndex) : true
+                string newText = getLabelText(false, shortEntryStep, shortLot, isC1, combinedStep)
+                label.set_text(shortStepLabel, newText)
+
+        if not na(longSigIndex) and longSigIndex < array.size(sigStep)
+            array.set(sigStep, longSigIndex, longFinalStep)
+
+        if not na(longStepLabel)
+            string finalText = getLabelText(true, longFinalStep, longLotSize, true, longCombinedStepAtEntry) + " ⚖️"
+            label.set_text(longStepLabel, finalText)
+        
+        array.push(allTradeTimestamps, exitTime)
+        array.push(allTradeIsWin, false)
+        array.push(allTradeIsLong, true)
+        array.push(allTradeSteps, longFinalStep)
+        array.push(allTradeEntryTimes, longEntryTime)
+        array.push(allTradeCombinedSteps, longCombinedStepAtEntry)
+        array.push(allTradeExitType, 2)
+        array.push(allTradeLotSizes, longLotSize)
+        array.push(allTradeWasCycle1, not longInSecondCycle)
+        
+        longLotSize := 0.01
+
+    else if longExitSL
+        int longFinalStep = longEntryStep
+        
+        longLossStreak += 1
+        
+        // ✅ APPLY SHIFT TO CONCURRENT SHORT TRADE
+        if shortActive and longOpenedWhileShortRunning == 1
+            shortCombinedStepAtEntry += longEntryStep
+
+        if enableTwoCycle
+            if not longInSecondCycle and longLossStreak >= 3
+                longInSecondCycle := true
+                longLastStepBefore2nd := 3
+                longLossStreak := 0
+        
+if not longInSecondCycle
+            combinedStep += 1
+
+        // ✅ Update running SHORT trade's label
+        if shortActive and not (enableTwoCycle and shortInSecondCycle)
+            array.set(sigCombStep, shortSigIndex, combinedStep)
+            if not na(shortStepLabel)
+                float shortLot = array.size(sigLotSize) > shortSigIndex ? array.get(sigLotSize, shortSigIndex) : shortLotSize
+                bool isC1 = array.size(sigWasCycle1) > shortSigIndex ? array.get(sigWasCycle1, shortSigIndex) : true
+                string newText = getLabelText(false, shortEntryStep, shortLot, isC1, combinedStep)
+                label.set_text(shortStepLabel, newText)
+
+        if not na(longSigIndex) and longSigIndex < array.size(sigStep)
+            array.set(sigStep, longFinalStep)
+
+        if not na(longStepLabel)
+            bool isCycle1 = na(longSigIndex) ? true : array.get(sigWasCycle1, longSigIndex)
+            string finalText = getLabelText(true, longFinalStep, longLotSize, isCycle1, longCombinedStepAtEntry) + " ❌"
+            label.set_text(longStepLabel, finalText)
+        
+        array.push(allTradeTimestamps, exitTime)
+        array.push(allTradeIsWin, false)
+        array.push(allTradeIsLong, true)
+        array.push(allTradeSteps, longFinalStep)
+        array.push(allTradeEntryTimes, longEntryTime)
+        array.push(allTradeCombinedSteps, longCombinedStepAtEntry)
+        array.push(allTradeExitType, 0)
+        array.push(allTradeLotSizes, longLotSize)
+        array.push(allTradeWasCycle1, not longInSecondCycle)
+        
+        if longInSecondCycle
+            longLotSize := 0.01
+
+    longSigIndex  := na
+    longStepLabel := na
+    longActive := false
+    longEntryBar := na
+    longEntryStep := 1
+    longEntryTime := na
+    longCombinedStepAtEntry := 1
+    longEnteredConcurrently := false
+    longOpenedWhileShortRunning := 0
+    long50Touched := false
+    long50Level := na
+    longOriginalSL := na
+
+    if not na(longRiskBox)
+        box.delete(longRiskBox)
+        longRiskBox := na
+    if not na(longRewardBox)
+        box.delete(longRewardBox)
+        longRewardBox := na
+    if not na(longTPLabel)
+        label.delete(longTPLabel)
+        longTPLabel := na
+    if not na(longSLLabel)
+        label.delete(longSLLabel)
+        longSLLabel := na
+
+//---------------- SHORT EXIT ----------------
+if shortExitTP or shortExitBE or shortExitSL
+    lastShortExitBar := bar_index
+    int exitTime = time
+
+    if shortExitTP
+        int shortFinalStep = shortEntryStep
+        int winCombinedStep = shortCombinedStepAtEntry
+        bool wasIn2ndCycle = shortInSecondCycle
+        float savedLotSize = shortLotSize
+        
+        if enableTwoCycle and shortInSecondCycle
+            combinedStep := 0
+            shortStepAt2ndCycleExit := shortLastStepBefore2nd + 1
+            shortLossStreak := 0
+            shortInSecondCycle := false
+        else
+            shortLossStreak := 0
+            shortStepAt2ndCycleExit := 0
+            combinedStep := 0
+            shortLotSize := 0.01
+
+        // ✅ APPLY SHIFT TO CONCURRENT LONG TRADE
+        if longActive and shortOpenedWhileLongRunning == 1
+            longCombinedStepAtEntry += shortEntryStep
+
+        // ✅ Update running LONG trade on TP hit (streak broken)
+        if longActive and not (enableTwoCycle and longInSecondCycle)
+            array.set(sigCombStep, longSigIndex, 0)
+            if not na(longStepLabel)
+                float longLot = array.size(sigLotSize) > longSigIndex ? array.get(sigLotSize, longSigIndex) : longLotSize
+                bool isC1 = array.size(sigWasCycle1) > longSigIndex ? array.get(sigWasCycle1, longSigIndex) : true
+                string newText = getLabelText(true, longEntryStep, longLot, isC1, 0)
+                label.set_text(longStepLabel, newText)
+
+        if not na(shortSigIndex) and shortSigIndex < array.size(sigStep)
+            array.set(sigStep, shortSigIndex, shortFinalStep)
+
+        if not na(shortStepLabel)
+            bool wasCycle1 = not wasIn2ndCycle
+            float exitLotSize = na(shortSigIndex) ? shortLotSize : array.get(sigLotSize, shortSigIndex)
+            string finalText = getLabelText(false, shortFinalStep, exitLotSize, wasCycle1, shortCombinedStepAtEntry) + " 🎯"
+            label.set_text(shortStepLabel, finalText)
+        
+        array.push(allTradeTimestamps, exitTime)
+        array.push(allTradeIsWin, true)
+        array.push(allTradeIsLong, false)
+        array.push(allTradeSteps, shortFinalStep)
+        array.push(allTradeEntryTimes, shortEntryTime)
+        array.push(allTradeCombinedSteps, shortCombinedStepAtEntry)
+        array.push(allTradeExitType, 1)
+        array.push(allTradeLotSizes, savedLotSize)
+        array.push(allTradeWasCycle1, not wasIn2ndCycle)
+        
+        if not wasIn2ndCycle
+            createSellWinMarker(bar_index, low, exitTime)
+
+    else if shortExitBE
+        int shortFinalStep = shortEntryStep
+
+        if not shortInSecondCycle
+            combinedStep += 1
+
+        // ✅ Update running LONG trade's label on BE
+        if longActive and not (enableTwoCycle and longInSecondCycle)
+            array.set(sigCombStep, longSigIndex, combinedStep)
+            if not na(longStepLabel)
+                float longLot = array.size(sigLotSize) > longSigIndex ? array.get(sigLotSize, longSigIndex) : longLotSize
+                bool isC1 = array.size(sigWasCycle1) > longSigIndex ? array.get(sigWasCycle1, longSigIndex) : true
+                string newText = getLabelText(true, longEntryStep, longLot, isC1, combinedStep)
+                label.set_text(longStepLabel, newText)
+
+        if not na(shortSigIndex) and shortSigIndex < array.size(sigStep)
+            array.set(sigStep, shortSigIndex, shortFinalStep)
+
+        if not na(shortStepLabel)
+            string finalText = getLabelText(false, shortFinalStep, shortLotSize, true, shortCombinedStepAtEntry) + " ⚖️"
+            label.set_text(shortStepLabel, finalText)
+        
+        array.push(allTradeTimestamps, exitTime)
+        array.push(allTradeIsWin, false)
+        array.push(allTradeIsLong, false)
+        array.push(allTradeSteps, shortFinalStep)
+        array.push(allTradeEntryTimes, shortEntryTime)
+        array.push(allTradeCombinedSteps, shortCombinedStepAtEntry)
+        array.push(allTradeExitType, 2)
+        array.push(allTradeLotSizes, shortLotSize)
+        array.push(allTradeWasCycle1, not shortInSecondCycle)
+        
+        shortLotSize := 0.01
+
+    else if shortExitSL
+        int shortFinalStep = shortEntryStep
+        
+        shortLossStreak += 1
+        
+        // ✅ APPLY SHIFT TO CONCURRENT LONG TRADE
+        if longActive and shortOpenedWhileLongRunning == 1
+            longCombinedStepAtEntry += shortEntryStep
+
+        if enableTwoCycle
+            if not shortInSecondCycle and shortLossStreak >= 3
+                shortInSecondCycle := true
+                shortLastStepBefore2nd := 3
+                shortLossStreak := 0
+        
+        if not shortInSecondCycle
+            combinedStep += 1
+
+        // ✅ Update running LONG trade's label
+        if longActive and not (enableTwoCycle and longInSecondCycle)
+            array.set(sigCombStep, longSigIndex, combinedStep)
+            if not na(longStepLabel)
+                float longLot = array.size(sigLotSize) > longSigIndex ? array.get(sigLotSize, longSigIndex) : longLotSize
+                bool isC1 = array.size(sigWasCycle1) > longSigIndex ? array.get(sigWasCycle1, longSigIndex) : true
+                string newText = getLabelText(true, longEntryStep, longLot, isC1, combinedStep)
+                label.set_text(longStepLabel, newText)
+
+        if not na(shortSigIndex) and shortSigIndex < array.size(sigStep)
+            array.set(sigStep, shortSigIndex, shortFinalStep)
+
+        if not na(shortStepLabel)
+            bool isCycle1 = na(shortSigIndex) ? true : array.get(sigWasCycle1, shortSigIndex)
+            string finalText = getLabelText(false, shortFinalStep, shortLotSize, isCycle1, shortCombinedStepAtEntry) + " ❌"
+            label.set_text(shortStepLabel, finalText)
+        
+        array.push(allTradeTimestamps, exitTime)
+        array.push(allTradeIsWin, false)
+        array.push(allTradeIsLong, false)
+        array.push(allTradeSteps, shortFinalStep)
+        array.push(allTradeEntryTimes, shortEntryTime)
+        array.push(allTradeCombinedSteps, shortCombinedStepAtEntry)
+        array.push(allTradeExitType, 0)
+        array.push(allTradeLotSizes, shortLotSize)
+        array.push(allTradeWasCycle1, not shortInSecondCycle)
+        
+        if shortInSecondCycle
+            shortLotSize := 0.01
+
+    shortSigIndex  := na
+    shortStepLabel := na
+    shortActive := false
+    shortEntryBar := na
+    shortEntryStep := 1
+    shortEntryTime := na
+    shortCombinedStepAtEntry := 1
+    shortEnteredConcurrently := false
+    shortOpenedWhileLongRunning := 0
+    short50Touched := false
+    short50Level := na
+    shortOriginalSL := na
+
+    if not na(shortRiskBox)
+        box.delete(shortRiskBox)
+        shortRiskBox := na
+    if not na(shortRewardBox)
+        box.delete(shortRewardBox)
+        shortRewardBox := na
+    if not na(shortTPLabel)
+        label.delete(shortTPLabel)
+        shortTPLabel := na
+    if not na(shortSLLabel)
+        label.delete(shortSLLabel)
+        shortSLLabel := na
+
+//---------------------------------------------------------
+// ✅ ENTRY SIGNALS
+//---------------------------------------------------------
+bool canBuy  = (not longActive) and isGreen and (bar_index > lastLongExitBar)
+bool canSell = (not shortActive) and isRed and (bar_index > lastShortExitBar)
+
+//---------------------------------------------------------
+// BUY ENTRY
+//---------------------------------------------------------
+if canBuy
+    longActive := true
+    longEntry  := close
+    longOriginalSL := longEntry - slPoints
+    longSL     := longOriginalSL
+    longTP     := longEntry + tpPoints
+    long50Level := longEntry + (tpPoints * breakevenPercent / 100)
+    longEntryBar := bar_index
+    longEntryTime := time
+    
+    // ✅ 2-Cycle Entry Logic
+    if enableTwoCycle
+        if not longInSecondCycle and longStepAt2ndCycleExit > 0
+            longEntryStep := longStepAt2ndCycleExit + longLossStreak
+            if longLossStreak == 0
+                longEntryStep := longStepAt2ndCycleExit
+        else if longInSecondCycle
+            longEntryStep := longLossStreak + 1
+        else
+            longEntryStep := longLossStreak + 1
+            if longLossStreak >= 3
+                longInSecondCycle := true
+                longLossStreak := 0
+                longEntryStep := 1
+    else
+        longEntryStep := longLossStreak + 1
+    
+    // ✅ CONCURRENT TRADE LOGIC - FIXED
+    longEnteredConcurrently := shortActive
+    if longEnteredConcurrently
+        longEntryStep := 1
+        longCombinedStepAtEntry := 1  // Fresh start when concurrent
+        longOpenedWhileShortRunning := 1  // Mark for future shift
+    else
+        longCombinedStepAtEntry := combinedStep
+        longOpenedWhileShortRunning := 0
+    
+    long50Touched := false
+    
+    // ✅ Calculate Lot Size (Cycle 1 only)
+    if enableTwoCycle and longInSecondCycle
+        longLotSize := 0.01
+    else
+        longLotSize := 0.01 * math.pow(2, longEntryStep - 1)
+
+    if not na(longRiskBox)
+        box.delete(longRiskBox)
+    if not na(longRewardBox)
+        box.delete(longRewardBox)
+    if not na(longTPLabel)
+        label.delete(longTPLabel)
+    if not na(longSLLabel)
+        label.delete(longSLLabel)
+
+    if showBoxes and (not enableTwoCycle or not longInSecondCycle)
+        longRiskBox := box.new(bar_index, longEntry, bar_index, longSL,
+            xloc = xloc.bar_index, border_color = color.new(color.yellow, 0),
+            bgcolor = color.new(color.yellow, boxTransp))
+
+        longRewardBox := box.new(bar_index, longTP, bar_index, longEntry,
+            xloc = xloc.bar_index, border_color = color.new(color.blue, 0),
+            bgcolor = color.new(color.blue, boxTransp))
+
+    if showTPSLLabels
+        longTPLabel := label.new(bar_index, longTP, xloc = xloc.bar_index, yloc = yloc.price,
+            text = "TP", style = label.style_label_center,
+            color = color.new(color.blue, 50), textcolor = color.white, size = size.tiny)
+
+        longSLLabel := label.new(bar_index, longSL, xloc = xloc.bar_index, yloc = yloc.price,
+            text = "SL", style = label.style_label_center,
+            color = color.new(color.yellow, 50), textcolor = color.black, size = size.tiny)
+
+    int sigIdx = array.size(sigBar)
+    array.push(sigBar, bar_index)
+    array.push(sigIsBuy, true)
+    array.push(sigY, low - signalDistancePoints)
+    array.push(sigStep, longEntryStep)
+    array.push(sigCombStep, longCombinedStepAtEntry)
+    array.push(sigTimestamp, time)
+
+    bool isCycle1 = not (enableTwoCycle and longInSecondCycle)
+    array.push(sigLotSize, longLotSize)
+    array.push(sigWasCycle1, isCycle1)
+
+    longSigIndex := sigIdx
+    string labelText = getLabelText(true, longEntryStep, longLotSize, isCycle1, longCombinedStepAtEntry)
+    
+    color labelColor = (enableTwoCycle and longInSecondCycle) ? #ff8c00 : color.lime
+    
+    if showAllSignals
+        longStepLabel := label.new(bar_index, low - signalDistancePoints,
+            xloc = xloc.bar_index, yloc = yloc.price,
+            text = labelText,
+            style = label.style_label_up,
+            color = color.new(labelColor, 0), textcolor = color.white, size = size.small)
+        array.push(sigLabels, longStepLabel)
+    else
+        longStepLabel := na
+        array.push(sigLabels, label(na))
+
+//---------------------------------------------------------
+// SELL ENTRY
+//---------------------------------------------------------
+if canSell
+    shortActive := true
+    shortEntry  := close
+    shortOriginalSL := shortEntry + slPoints
+    shortSL     := shortOriginalSL
+    shortTP     := shortEntry - tpPoints
+    short50Level := shortEntry - (tpPoints * breakevenPercent / 100)
+    shortEntryBar := bar_index
+    shortEntryTime := time
+    
+    // ✅ 2-Cycle Entry Logic
+    if enableTwoCycle
+        if not shortInSecondCycle and shortStepAt2ndCycleExit > 0
+            shortEntryStep := shortStepAt2ndCycleExit + shortLossStreak
+            if shortLossStreak == 0
+                shortEntryStep := shortStepAt2ndCycleExit
+        else if shortInSecondCycle
+            shortEntryStep := shortLossStreak + 1
+        else
+            shortEntryStep := shortLossStreak + 1
+            if shortLossStreak >= 3
+                shortInSecondCycle := true
+                shortLossStreak := 0
+                shortEntryStep := 1
+    else
+        shortEntryStep := shortLossStreak + 1
+    
+    // ✅ CONCURRENT TRADE LOGIC - FIXED
+    shortEnteredConcurrently := longActive
+    if shortEnteredConcurrently
+        shortEntryStep := 1
+        shortCombinedStepAtEntry := 1  // Fresh start when concurrent
+        shortOpenedWhileLongRunning := 1  // Mark for future shift
+    else
+        shortCombinedStepAtEntry := combinedStep
+        shortOpenedWhileLongRunning := 0
+    
+    short50Touched := false
+    
+    // ✅ Calculate Lot Size (Cycle 1 only)
+    if enableTwoCycle and shortInSecondCycle
+        shortLotSize := 0.01
+    else
+        shortLotSize := 0.01 * math.pow(2, shortEntryStep - 1)
+
+    if not na(shortRiskBox)
+        box.delete(shortRiskBox)
+    if not na(shortRewardBox)
+        box.delete(shortRewardBox)
+    if not na(shortTPLabel)
+        label.delete(shortTPLabel)
+    if not na(shortSLLabel)
+        label.delete(shortSLLabel)
+
+    if showBoxes and (not enableTwoCycle or not shortInSecondCycle)
+        shortRiskBox := box.new(bar_index, shortSL, bar_index, shortEntry,
+            xloc = xloc.bar_index, border_color = color.new(color.red, 0),
+            bgcolor = color.new(color.red, boxTransp))
+
+        shortRewardBox := box.new(bar_index, shortEntry, bar_index, shortTP,
+            xloc = xloc.bar_index, border_color = color.new(color.lime, 0),
+            bgcolor = color.new(color.lime, boxTransp))
+
+    if showTPSLLabels
+        shortTPLabel := label.new(bar_index, shortTP, xloc = xloc.bar_index, yloc = yloc.price,
+            text = "TP", style = label.style_label_center,
+            color = color.new(color.lime, 50), textcolor = color.white, size = size.tiny)
+
+        shortSLLabel := label.new(bar_index, shortSL, xloc = xloc.bar_index, yloc = yloc.price,
+            text = "SL", style = label.style_label_center,
+            color = color.new(color.red, 50), textcolor = color.white, size = size.tiny)
+
+    int sigIdx = array.size(sigBar)
+    array.push(sigBar, bar_index)
+    array.push(sigIsBuy, false)
+    array.push(sigY, high + signalDistancePoints)
+    array.push(sigStep, shortEntryStep)
+    array.push(sigCombStep, shortCombinedStepAtEntry)
+    array.push(sigTimestamp, time)
+
+    bool isCycle1 = not (enableTwoCycle and shortInSecondCycle)
+    array.push(sigLotSize, shortLotSize)
+    array.push(sigWasCycle1, isCycle1)
+
+    shortSigIndex := sigIdx
+    string labelText = getLabelText(false, shortEntryStep, shortLotSize, isCycle1, shortCombinedStepAtEntry)
+    
+    color labelColor = (enableTwoCycle and shortInSecondCycle) ? #ff8c00 : color.red
+    
+    if showAllSignals
+        shortStepLabel := label.new(bar_index, high + signalDistancePoints,
+            xloc = xloc.bar_index, yloc = yloc.price,
+            text = labelText,
+            style = label.style_label_down,
+            color = color.new(labelColor, 0), textcolor = color.white, size = size.small)
+        array.push(sigLabels, shortStepLabel)
+    else
+        shortStepLabel := na
+        array.push(sigLabels, label(na))
+
+//---------------------------------------------------------
+// ✅ DYNAMIC LABEL UPDATE
+//---------------------------------------------------------
+if longActive and bar_index == longEntryBar and not na(longStepLabel)
+    label.set_y(longStepLabel, low - signalDistancePoints)
+    if not na(longSigIndex) and longSigIndex < array.size(sigY)
+        array.set(sigY, longSigIndex, low - signalDistancePoints)
+
+if shortActive and bar_index == shortEntryBar and not na(shortStepLabel)
+    label.set_y(shortStepLabel, high + signalDistancePoints)
+    if not na(shortSigIndex) and shortSigIndex < array.size(sigY)
+        array.set(sigY, shortSigIndex, high + signalDistancePoints)
+
+//---------------------------------------------------------
+// BOXES & LABELS UPDATE
+//---------------------------------------------------------
+if longActive and showBoxes and not na(longRiskBox) and not na(longRewardBox)
+    box.set_right(longRiskBox, bar_index)
+    box.set_right(longRewardBox, bar_index)
+    if showTPSLLabels
+        int longMid = int(math.round((box.get_left(longRiskBox) + bar_index) / 2.0))
+        if not na(longSLLabel)
+            label.set_x(longSLLabel, longMid)
+        if not na(longTPLabel)
+            label.set_x(longTPLabel, longMid)
+
+if shortActive and showBoxes and not na(shortRiskBox) and not na(shortRewardBox)
+    box.set_right(shortRiskBox, bar_index)
+    box.set_right(shortRewardBox, bar_index)
+    if showTPSLLabels
+        int shortMid = int(math.round((box.get_left(shortRiskBox) + bar_index) / 2.0))
+        if not na(shortSLLabel)
+            label.set_x(shortSLLabel, shortMid)
+        if not na(shortTPLabel)
+            label.set_x(shortTPLabel, shortMid)
+
+//---------------------------------------------------------
+// ✅ Calculate Period Stats
+//---------------------------------------------------------
+var int periodTrades        = 0
+var int periodTPWins        = 0
+var int periodBreakevens    = 0
+var int periodLosses        = 0
+
+var int periodHighStepBuy   = 0
+var int periodHighStepSell  = 0
+
+var int highStepTimeBuy  = 0
+var int highStepTimeSell = 0
+
+var int highestWinStepBuy   = 0
+var int highestWinStepSell  = 0
+
+var int periodCombinedStepHigh = 0
+var int highStepTimeComb = 0
+
+var int periodWinStep1 = 0
+var int periodWinStep2 = 0
+var int periodWinStep3 = 0
+var int periodWinStep4 = 0
+var int periodWinStep5 = 0
+var int periodWinStep6 = 0
+var int periodWinStep7 = 0
+var int periodWinStep8 = 0
+var int periodWinStep9 = 0
+var int periodWinStep10 = 0
+
+if barstate.islast
+    periodTrades        := 0
+    periodTPWins        := 0
+    periodBreakevens    := 0
+    periodLosses        := 0
+    periodHighStepBuy   := 0
+    periodHighStepSell  := 0
+    highStepTimeBuy     := 0
+    highStepTimeSell    := 0
+    highestWinStepBuy   := 0
+    highestWinStepSell  := 0
+    periodCombinedStepHigh := 0
+    periodWinStep1 := 0
+    periodWinStep2 := 0
+    periodWinStep3 := 0
+    periodWinStep4 := 0
+    periodWinStep5 := 0
+    periodWinStep6 := 0
+    periodWinStep7 := 0
+    periodWinStep8 := 0
+    periodWinStep9 := 0
+    periodWinStep10 := 0
+    
+    int tradeCount = array.size(allTradeTimestamps)
+    int lastBarTime = time
+    int periodMs = getPeriodMs()
+    int cutoffTime = lastBarTime - periodMs
+    int localCombStep = 0
+    
+    if tradeCount > 0
+        for i = 0 to tradeCount - 1
+            int tradeTime = array.get(allTradeTimestamps, i)
+            bool inPeriod = tradeTime >= cutoffTime
+            
+            if inPeriod
+                bool wasCycle1 = array.get(allTradeWasCycle1, i)
+                if wasCycle1
+                    localCombStep += 1
+                    periodTrades += 1
+                    int stepNum = array.get(allTradeSteps, i)
+                    int combStep = array.get(allTradeCombinedSteps, i)
+                    int exitType = array.get(allTradeExitType, i)
+                    bool isLong = array.get(allTradeIsLong, i)
+                    
+                    if isLong
+                        if stepNum > periodHighStepBuy
+                            periodHighStepBuy := stepNum
+                            highStepTimeBuy := tradeTime
+                    else
+                        if stepNum > periodHighStepSell
+                            periodHighStepSell := stepNum
+                            highStepTimeSell := tradeTime
+                    
+                    if exitType == 1
+                        periodTPWins += 1
+                        switch stepNum
+                            1 => periodWinStep1 += 1
+                            2 => periodWinStep2 += 1
+                            3 => periodWinStep3 += 1
+                            4 => periodWinStep4 += 1
+                            5 => periodWinStep5 += 1
+                            6 => periodWinStep6 += 1
+                            7 => periodWinStep7 += 1
+                            8 => periodWinStep8 += 1
+                            9 => periodWinStep9 += 1
+                            10 => periodWinStep10 += 1
+                        
+                        if isLong
+                            if combStep > highestWinStepBuy
+                                highestWinStepBuy := combStep
+                        else
+                            if combStep > highestWinStepSell
+                                highestWinStepSell := combStep
+                        
+                        if localCombStep > periodCombinedStepHigh
+                            periodCombinedStepHigh := localCombStep
+                            highStepTimeComb := tradeTime
+                        localCombStep := 0
+                    else if exitType == 2
+                        periodBreakevens += 1
+                    else
+                        periodLosses += 1
+                    
+    if longActive and not (enableTwoCycle and longInSecondCycle)
+        bool longInPeriod = longEntryTime >= cutoffTime
+        if longInPeriod
+            if longEntryStep > periodHighStepBuy
+                periodHighStepBuy := longEntryStep
+    
+    if shortActive and not (enableTwoCycle and shortInSecondCycle)
+        bool shortInPeriod = shortEntryTime >= cutoffTime
+        if shortInPeriod
+            if shortEntryStep > periodHighStepSell
+                periodHighStepSell := shortEntryStep
+    
+    int sigCount = array.size(sigBar)
+    if sigCount > 0
+        for i = 0 to sigCount - 1
+            int sigTime = array.get(sigTimestamp, i)
+            bool inPeriod = sigTime >= cutoffTime
+            label sigLbl = array.get(sigLabels, i)
+            
+            if not na(sigLbl)
+                if not inPeriod
+                    label.delete(sigLbl)
+                    array.set(sigLabels, i, label(na))
+    
+    int buyWinCount = array.size(buyWinTimestamps)
+    if buyWinCount > 0
+        for i = 0 to buyWinCount - 1
+            int winTime = array.get(buyWinTimestamps, i)
+            bool inPeriod = winTime >= cutoffTime
+            
+            if not inPeriod
+                if i < array.size(buyWinLabels)
+                    label winLbl = array.get(buyWinLabels, i)
+                    if not na(winLbl)
+                        label.delete(winLbl)
+                        array.set(buyWinLabels, i, label(na))
+    
+    int sellWinCount = array.size(sellWinTimestamps)
+    if sellWinCount > 0
+        for i = 0 to sellWinCount - 1
+            int winTime = array.get(sellWinTimestamps, i)
+            bool inPeriod = winTime >= cutoffTime
+            
+            if not inPeriod
+                if i < array.size(sellWinLabels)
+                    label winLbl = array.get(sellWinLabels, i)
+                    if not na(winLbl)
+                        label.delete(winLbl)
+                        array.set(sellWinLabels, i, label(na))
+
+//---------------------------------------------------------
+// LAST-2 SIGNAL BUTTONS
+//---------------------------------------------------------
+if showAllSignals
+    if not na(lastBuyLabel1)
+        label.delete(lastBuyLabel1)
+        lastBuyLabel1 := na
+    if not na(lastBuyLabel2)
+        label.delete(lastBuyLabel2)
+        lastBuyLabel2 := na
+    if not na(lastSellLabel1)
+        label.delete(lastSellLabel1)
+        lastSellLabel1 := na
+    if not na(lastSellLabel2)
+        label.delete(lastSellLabel2)
+        lastSellLabel2 := na
+
+if barstate.islast and not showAllSignals
+    if not na(lastBuyLabel1)
+        label.delete(lastBuyLabel1)
+    if not na(lastBuyLabel2)
+        label.delete(lastBuyLabel2)
+    if not na(lastSellLabel1)
+        label.delete(lastSellLabel1)
+    if not na(lastSellLabel2)
+        label.delete(lastSellLabel2)
+
+    lastBuyLabel1  := na
+    lastBuyLabel2  := na
+    lastSellLabel1 := na
+    lastSellLabel2 := na
+    
+    int lastBarTime = time
+    int periodMs = getPeriodMs()
+    int cutoffTime = lastBarTime - periodMs
+
+    int sigCount = array.size(sigBar)
+    int foundBuy = 0
+    
+    if sigCount > 0
+        for i = sigCount - 1 to 0
+            if array.get(sigIsBuy, i)
+                int sigTime = array.get(sigTimestamp, i)
+                bool inPeriod = sigTime >= cutoffTime
+                bool wasC1 = array.size(sigWasCycle1) > i ? array.get(sigWasCycle1, i) : true
+                if inPeriod and wasC1
+                    int b = array.get(sigBar, i)
+                    float y = array.get(sigY, i)
+                    int stp = array.get(sigStep, i)
+                    float lotS = array.size(sigLotSize) > i ? array.get(sigLotSize, i) : 0.01
+                    string txt = getLabelText(true, stp, lotS, wasC1, array.get(sigCombStep, i))
+
+                    if foundBuy == 0
+                        lastBuyLabel1 := label.new(b, y, xloc = xloc.bar_index, yloc = yloc.price,
+                            text = txt, style = label.style_label_up,
+                            color = color.new(color.lime, 0), textcolor = color.white, size = size.small)
+                    else if foundBuy == 1
+                        lastBuyLabel2 := label.new(b, y, xloc = xloc.bar_index, yloc = yloc.price,
+                            text = txt, style = label.style_label_up,
+                            color = color.new(color.lime, 0), textcolor = color.white, size = size.small)
+
+                    foundBuy += 1
+                    if foundBuy >= 2
+                        break
+
+    int foundSell = 0
+    if sigCount > 0
+        for i = sigCount - 1 to 0
+            if not array.get(sigIsBuy, i)
+                int sigTime = array.get(sigTimestamp, i)
+                bool inPeriod = sigTime >= cutoffTime
+                bool wasC1 = array.size(sigWasCycle1) > i ? array.get(sigWasCycle1, i) : true
+                if inPeriod and wasC1
+                    int b = array.get(sigBar, i)
+                    float y = array.get(sigY, i)
+                    int stp = array.get(sigStep, i)
+                    float lotS = array.size(sigLotSize) > i ? array.get(sigLotSize, i) : 0.01
+                    string txt = getLabelText(false, stp, lotS, wasC1, array.get(sigCombStep, i))
+
+                    if foundSell == 0
+                        lastSellLabel1 := label.new(b, y, xloc = xloc.bar_index, yloc = yloc.price,
+                            text = txt, style = label.style_label_down,
+                            color = color.new(color.red, 0), textcolor = color.white, size = size.small)
+                    else if foundSell == 1
+                        lastSellLabel2 := label.new(b, y, xloc = xloc.bar_index, yloc = yloc.price,
+                            text = txt, style = label.style_label_down,
+                            color = color.new(color.red, 0), textcolor = color.white, size = size.small)
+
+                    foundSell += 1
+                    if foundSell >= 2
+                        break
+
+//---------------------------------------------------------
+// WATERMARK
+//---------------------------------------------------------
+var table watermark = na
+
+if barstate.islast
+    if not na(watermark)
+        table.delete(watermark)
+    
+    if showWatermark
+        watermark := table.new(getWatermarkPosition(), 5, 1, 
+            bgcolor = color.new(color.black, 100), border_width = 0)
+        
+        wmSize = getWatermarkSize()
+        
+        table.cell(watermark, 0, 0, "⚡", text_color = #fbbf24, bgcolor = color.new(color.black, 100), text_size = wmSize)
+        table.cell(watermark, 1, 0, "S2", text_color = #fbbf24, bgcolor = color.new(color.black, 100), text_size = wmSize)
+        table.cell(watermark, 2, 0, "-", text_color = color.white, bgcolor = color.new(color.black, 100), text_size = wmSize)
+        table.cell(watermark, 3, 0, "SCALPING", text_color = color.white, bgcolor = color.new(color.black, 100), text_size = wmSize)
+        table.cell(watermark, 4, 0, "TOOL", text_color = #60a5fa, bgcolor = color.new(color.black, 100), text_size = wmSize)
+
+//---------------------------------------------------------
+// ✅ S2 PANEL
+//---------------------------------------------------------
+var table mainPanel = na
+
+if barstate.islast and showPanel and showStatsSection
+    if not na(mainPanel)
+        table.delete(mainPanel)
+    
+    int totalRows = 0
+    
+    totalRows += 1
+    if showStatsPeriod
+        totalRows += 1
+    if spreadTicks > 0
+        totalRows += 1
+    if showStatsTotalTrades
+        totalRows += 1
+    if showStatsTPWins
+        totalRows += 1
+    if showStatsBreakevens
+        totalRows += 1
+    if showStatsLosses
+        totalRows += 1
+    if showStatsWinRate
+        totalRows += 1
+    if showStatsBuyHighStep
+        totalRows += 2
+    if showStatsSellHighStep
+        totalRows += 2
+    if showStatsCombinedHighStep
+        totalRows += 2
+    if showWinStepStats
+        totalRows += 2
+    if showStatsStatus
+        totalRows += 1
+    if showStatsLotCalc
+        totalRows += 4
+    
+    mainPanel := table.new(getPanelPosition(), 3, totalRows,
+        bgcolor = color.new(#0a0a1a, 0), 
+        border_width = 2, border_color = color.new(#4a4a6a, 0),
+        frame_width = 3, frame_color = color.new(#6366f1, 0))
+    
+    headerSizeVal = panelSize == "Small" ? size.small : panelSize == "Large" ? size.large : size.normal
+    textSizeVal   = panelSize == "Small" ? size.tiny : panelSize == "Large" ? size.normal : size.small
+    iconSizeVal   = panelSize == "Small" ? size.small : panelSize == "Large" ? size.large : size.normal
+    
+    int row = 0
+    
+    table.cell(mainPanel, 0, row, "⚡", text_color = #fbbf24, text_size = iconSizeVal, bgcolor = color.new(#4f46e5, 0))
+    table.cell(mainPanel, 1, row, "S2", text_color = #fbbf24, text_size = headerSizeVal, bgcolor = color.new(#4f46e5, 0))
+    table.cell(mainPanel, 2, row, "STATUS", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#4f46e5, 0))
+    row += 1
+    
+    if showStatsPeriod
+        int endTime = time
+        int periodMs = getPeriodMs()
+        int startTime = endTime - periodMs
+        string startTimeStr = formatTimeOnly(startTime)
+        string endTimeStr = formatTimeOnly(endTime)
+        string tzLabel = switch timeZoneOffset
+            "+5:30 (India)" => "IST"
+            "+8:00 (China)" => "CST"
+            "+9:00 (Japan)" => "JST"
+            "+1:00 (Europe)" => "CET"
+            "-5:00 (EST)" => "EST"
+            "-8:00 (PST)" => "PST"
+            "UTC" => "UTC"
+        string periodText = startTimeStr + " - " + endTimeStr + " " + tzLabel
+        
+        table.cell(mainPanel, 0, row, "📅", text_color = color.white, text_size = iconSizeVal, bgcolor = color.new(#2d2d44, 0))
+        table.cell(mainPanel, 1, row, "Period:", text_color = color.gray, text_size = textSizeVal, bgcolor = color.new(#2d2d44, 0))
+        table.cell(mainPanel, 2, row, periodText, text_color = #60a5fa, text_size = textSizeVal, bgcolor = color.new(#2d2d44, 0))
+        row += 1
+    
+    if spreadTicks > 0
+        table.cell(mainPanel, 0, row, "📊", text_color = #ff9800, text_size = iconSizeVal, bgcolor = color.new(#3d2d15, 0))
+        table.cell(mainPanel, 1, row, "Spread:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#3d2d15, 0))
+        table.cell(mainPanel, 2, row, str.tostring(spreadTicks) + " ticks", text_color = #ff9800, text_size = textSizeVal, bgcolor = color.new(#3d2d15, 0))
+        row += 1
+    
+    if showStatsTotalTrades
+        table.cell(mainPanel, 0, row, "📊", text_color = color.white, text_size = iconSizeVal, bgcolor = color.new(#1e1e2e, 0))
+        table.cell(mainPanel, 1, row, "Trades:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#1e1e2e, 0))
+        table.cell(mainPanel, 2, row, str.tostring(periodTrades), text_color = #a78bfa, text_size = headerSizeVal, bgcolor = color.new(#1e1e2e, 0))
+        row += 1
+    
+    if showStatsTPWins
+        table.cell(mainPanel, 0, row, "🎯", text_color = #4ade80, text_size = iconSizeVal, bgcolor = color.new(#0d3320, 0))
+        table.cell(mainPanel, 1, row, "TP Wins:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#0d3320, 0))
+        table.cell(mainPanel, 2, row, str.tostring(periodTPWins), text_color = #4ade80, text_size = headerSizeVal, bgcolor = color.new(#0d3320, 0))
+        row += 1
+    
+    if showStatsBreakevens
+        table.cell(mainPanel, 0, row, "⚖️", text_color = #fbbf24, text_size = iconSizeVal, bgcolor = color.new(#3d3d0d, 0))
+        table.cell(mainPanel, 1, row, "Breakevens:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#3d3d0d, 0))
+        table.cell(mainPanel, 2, row, str.tostring(periodBreakevens), text_color = #fbbf24, text_size = headerSizeVal, bgcolor = color.new(#3d3d0d, 0))
+        row += 1
+    
+    if showStatsLosses
+        table.cell(mainPanel, 0, row, "❌", text_color = #f87171, text_size = iconSizeVal, bgcolor = color.new(#3d1515, 0))
+        table.cell(mainPanel, 1, row, "Losses:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#3d1515, 0))
+        table.cell(mainPanel, 2, row, str.tostring(periodLosses), text_color = #f87171, text_size = headerSizeVal, bgcolor = color.new(#3d1515, 0))
+        row += 1
+    
+    if showStatsWinRate
+        int winLossTotal = periodTPWins + periodLosses
+        float winRate = winLossTotal > 0 ? (periodTPWins / winLossTotal) * 100 : 0
+        color winRateColor = winRate >= 60 ? #4ade80 : winRate >= 40 ? #fbbf24 : #f87171
+        table.cell(mainPanel, 0, row, "📈", text_color = winRateColor, text_size = iconSizeVal, bgcolor = color.new(#1e1e2e, 0))
+        table.cell(mainPanel, 1, row, "Win Rate:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#1e1e2e, 0))
+        table.cell(mainPanel, 2, row, str.tostring(winRate, "#.#") + "%", text_color = winRateColor, text_size = headerSizeVal, bgcolor = color.new(#1e1e2e, 0))
+        row += 1
+    
+    if showStatsBuyHighStep
+        color highStepBuyColor = periodHighStepBuy >= 5 ? #f87171 : periodHighStepBuy >= 3 ? #fbbf24 : #4ade80
+        string buyHighStepTimeStr = highStepTimeBuy > 0 ? formatDateTime(highStepTimeBuy) : ""
+        table.cell(mainPanel, 0, row, "🟢", text_color = highStepBuyColor, text_size = iconSizeVal, bgcolor = color.new(#2d1f4e, 0))
+        table.cell(mainPanel, 1, row, "Buy High Step:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#2d1f4e, 0))
+        table.cell(mainPanel, 2, row, str.tostring(periodHighStepBuy), text_color = highStepBuyColor, text_size = headerSizeVal, bgcolor = color.new(#2d1f4e, 0))
+        row += 1
+        table.cell(mainPanel, 0, row, "", text_color = color.gray, text_size = size.tiny, bgcolor = color.new(#2d1f4e, 0))
+        table.cell(mainPanel, 1, row, "", text_color = color.gray, text_size = size.tiny, bgcolor = color.new(#2d1f4e, 0))
+        table.cell(mainPanel, 2, row, buyHighStepTimeStr, text_color = #60a5fa, text_size = size.tiny, bgcolor = color.new(#2d1f4e, 0))
+        row += 1
+    
+    if showStatsSellHighStep
+        color highStepSellColor = periodHighStepSell >= 5 ? #f87171 : periodHighStepSell >= 3 ? #fbbf24 : #4ade80
+        string sellHighStepTimeStr = highStepTimeSell > 0 ? formatDateTime(highStepTimeSell) : ""
+        table.cell(mainPanel, 0, row, "🔴", text_color = highStepSellColor, text_size = iconSizeVal, bgcolor = color.new(#2d1f4e, 0))
+        table.cell(mainPanel, 1, row, "Sell High Step:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#2d1f4e, 0))
+        table.cell(mainPanel, 2, row, str.tostring(periodHighStepSell), text_color = highStepSellColor, text_size = headerSizeVal, bgcolor = color.new(#2d1f4e, 0))
+        row += 1
+        table.cell(mainPanel, 0, row, "", text_color = color.gray, text_size = size.tiny, bgcolor = color.new(#2d1f4e, 0))
+        table.cell(mainPanel, 1, row, "", text_color = color.gray, text_size = size.tiny, bgcolor = color.new(#2d1f4e, 0))
+        table.cell(mainPanel, 2, row, sellHighStepTimeStr, text_color = #60a5fa, text_size = size.tiny, bgcolor = color.new(#2d1f4e, 0))
+        row += 1
+    
+    if showStatsCombinedHighStep
+        color combStepAllColor = periodCombinedStepHigh >= 8 ? #f87171 : periodCombinedStepHigh >= 5 ? #fbbf24 : #4ade80
+        string combHighTimeStr = highStepTimeComb > 0 ? formatDateTime(highStepTimeComb) : ""
+        table.cell(mainPanel, 0, row, "🌟", text_color = #fbbf24, text_size = iconSizeVal, bgcolor = color.new(#4a1f6e, 0))
+        table.cell(mainPanel, 1, row, "Combined High:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#4a1f6e, 0))
+        table.cell(mainPanel, 2, row, str.tostring(periodCombinedStepHigh), text_color = combStepAllColor, text_size = headerSizeVal, bgcolor = color.new(#4a1f6e, 0))
+        row += 1
+        table.cell(mainPanel, 0, row, "", text_color = color.gray, text_size = size.tiny, bgcolor = color.new(#4a1f6e, 0))
+        table.cell(mainPanel, 1, row, "", text_color = color.gray, text_size = size.tiny, bgcolor = color.new(#4a1f6e, 0))
+        table.cell(mainPanel, 2, row, combHighTimeStr, text_color = #60a5fa, text_size = size.tiny, bgcolor = color.new(#4a1f6e, 0))
+        row += 1
+    
+    if showWinStepStats
+        int totalWinStepWins = 0
+        for i = 1 to winStepThreshold
+            switch i
+                1 => totalWinStepWins += periodWinStep1
+                2 => totalWinStepWins += periodWinStep2
+                3 => totalWinStepWins += periodWinStep3
+                4 => totalWinStepWins += periodWinStep4
+                5 => totalWinStepWins += periodWinStep5
+                6 => totalWinStepWins += periodWinStep6
+                7 => totalWinStepWins += periodWinStep7
+                8 => totalWinStepWins += periodWinStep8
+                9 => totalWinStepWins += periodWinStep9
+                10 => totalWinStepWins += periodWinStep10
+        
+        string stepWinsStr = ""
+        for i = 1 to winStepThreshold
+            int stepWins = 0
+            switch i
+                1 => stepWins := periodWinStep1
+                2 => stepWins := periodWinStep2
+                3 => stepWins := periodWinStep3
+                4 => stepWins := periodWinStep4
+                5 => stepWins := periodWinStep5
+                6 => stepWins := periodWinStep6
+                7 => stepWins := periodWinStep7
+                8 => stepWins := periodWinStep8
+                9 => stepWins := periodWinStep9
+                10 => stepWins := periodWinStep10
+            stepWinsStr := stepWinsStr + str.tostring(i) + ":" + str.tostring(stepWins) + " "
+        
+        table.cell(mainPanel, 0, row, "🏆", text_color = #fbbf24, text_size = iconSizeVal, bgcolor = color.new(#1a3d2e, 0))
+        table.cell(mainPanel, 1, row, "≤" + str.tostring(winStepThreshold) + " Wins:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#1a3d2e, 0))
+        table.cell(mainPanel, 2, row, str.tostring(totalWinStepWins), text_color = #4ade80, text_size = headerSizeVal, bgcolor = color.new(#1a3d2e, 0))
+        row += 1
+        table.cell(mainPanel, 0, row, "", text_color = color.gray, text_size = size.tiny, bgcolor = color.new(#1a3d2e, 0))
+        table.cell(mainPanel, 1, row, "", text_color = color.gray, text_size = size.tiny, bgcolor = color.new(#1a3d2e, 0))
+        table.cell(mainPanel, 2, row, stepWinsStr, text_color = #60a5fa, text_size = size.tiny, bgcolor = color.new(#1a3d2e, 0))
+        row += 1
+    
+    if showStatsStatus
+        bool panelLongActive = longActive and not (enableTwoCycle and longInSecondCycle)
+        bool panelShortActive = shortActive and not (enableTwoCycle and shortInSecondCycle)
+        string currentStatus = ""
+        color statusColor = color.gray
+        string statusIcon = "⏸️"
+        
+        if panelLongActive and panelShortActive
+            string long50Status = long50Touched ? "⚖️" : ""
+            string short50Status = short50Touched ? "⚖️" : ""
+            currentStatus := "L(" + str.tostring(longEntryStep) + long50Status + ") + S(" + str.tostring(shortEntryStep) + short50Status + ")"
+            statusColor := #a78bfa
+            statusIcon := "⚡"
+        else if panelLongActive
+            string beStatus = long50Touched ? " ⚖️" : ""
+            currentStatus := "LONG (" + str.tostring(longEntryStep) + ")" + beStatus
+            statusColor := long50Touched ? #fbbf24 : #4ade80
+            statusIcon := long50Touched ? "⚖️" : "🟢"
+        else if panelShortActive
+            string beStatus = short50Touched ? " ⚖️" : ""
+            currentStatus := "SHORT (" + str.tostring(shortEntryStep) + ")" + beStatus
+            statusColor := short50Touched ? #fbbf24 : #f87171
+            statusIcon := short50Touched ? "⚖️" : "🔴"
+        else
+            currentStatus := "No Position"
+            statusColor := color.gray
+            statusIcon := "⏸️"
+        
+        table.cell(mainPanel, 0, row, statusIcon, text_color = statusColor, text_size = iconSizeVal, bgcolor = color.new(#4f46e5, 20))
+        table.cell(mainPanel, 1, row, "Status:", text_color = color.white, text_size = textSizeVal, bgcolor = color.new(#4f46e5, 20))
+        table.cell(mainPanel, 2, row, currentStatus, text_color = statusColor, text_size = size.tiny, bgcolor = color.new(#4f46e5, 20))
+    
+    if showStatsLotCalc
+        bool panelLongActive = longActive and not (enableTwoCycle and longInSecondCycle)
+        bool panelShortActive = shortActive and not (enableTwoCycle and shortInSecondCycle)
+        float buyNextLot = panelLongActive ? longLotSize * 2 : 0.01
+        float sellNextLot = panelShortActive ? shortLotSize * 2 : 0.01
+        float buyHighLot = 0.01 * math.pow(2, math.max(periodHighStepBuy, 1) - 1)
+        float sellHighLot = 0.01 * math.pow(2, math.max(periodHighStepSell, 1) - 1)
+        
+        table.cell(mainPanel, 0, row, "📊", text_color = #60a5fa, text_size = iconSizeVal, bgcolor = color.new(#1e3a5f, 0))
+        table.cell(mainPanel, 1, row, "LOT", text_color = #60a5fa, text_size = textSizeVal, bgcolor = color.new(#1e3a5f, 0))
+        table.cell(mainPanel, 2, row, "CALC", text_color = #60a5fa, text_size = textSizeVal, bgcolor = color.new(#1e3a5f, 0))
+        row += 1
+        
+        table.cell(mainPanel, 0, row, "📏", text_color = color.white, text_size = iconSizeVal, bgcolor = color.new(#2d2d44, 0))
+        table.cell(mainPanel, 1, row, "MIN", text_color = color.gray, text_size = textSizeVal, bgcolor = color.new(#2d2d44, 0))
+        table.cell(mainPanel, 2, row, "0.01", text_color = #a78bfa, text_size = headerSizeVal, bgcolor = color.new(#2d2d44, 0))
+        row += 1
+        
+        string buyStepStr = panelLongActive ? "Step " + str.tostring(longEntryStep) : "—"
+        string buyLotStr = panelLongActive ? str.tostring(longLotSize, "#.##") : "—"
+        string buyNextStr = panelLongActive ? "→" + str.tostring(buyNextLot, "#.##") : ""
+        table.cell(mainPanel, 0, row, "🟢", text_color = #4ade80, text_size = iconSizeVal, bgcolor = color.new(#0f291a, 0))
+        table.cell(mainPanel, 1, row, buyStepStr, text_color = #4ade80, text_size = textSizeVal, bgcolor = color.new(#0f291a, 0))
+        table.cell(mainPanel, 2, row, buyLotStr + buyNextStr, text_color = #4ade80, text_size = headerSizeVal, bgcolor = color.new(#0f291a, 0))
+        row += 1
+        
+        string sellStepStr = panelShortActive ? "Step " + str.tostring(shortEntryStep) : "—"
+        string sellLotStr = panelShortActive ? str.tostring(shortLotSize, "#.##") : "—"
+        string sellNextStr = panelShortActive ? "→" + str.tostring(sellNextLot, "#.##") : ""
+        table.cell(mainPanel, 0, row, "🔴", text_color = #f87171, text_size = iconSizeVal, bgcolor = color.new(#290f1a, 0))
+        table.cell(mainPanel, 1, row, sellStepStr, text_color = #f87171, text_size = textSizeVal, bgcolor = color.new(#290f1a, 0))
+        table.cell(mainPanel, 2, row, sellLotStr + sellNextStr, text_color = #f87171, text_size = headerSizeVal, bgcolor = color.new(#290f1a, 0))
+
+//---------------------------------------------------------
+// ALERTS
+//---------------------------------------------------------
+alertcondition(enableAlerts and canBuy, title="BUY Signal", message="S2-Scalping: BUY Signal!")
+alertcondition(enableAlerts and canSell, title="SELL Signal", message="S2-Scalping: SELL Signal!")
+alertcondition(enableAlerts and longExitTP, title="BUY TP WIN", message="S2-Scalping: BUY TP Hit! 🎯")
+alertcondition(enableAlerts and shortExitTP, title="SELL TP WIN", message="S2-Scalping: SELL TP Hit! 🎯")
+alertcondition(enableAlerts and longExitBE, title="BUY BREAKEVEN", message="S2-Scalping: BUY Breakeven! ⚖️")
+alertcondition(enableAlerts and shortExitBE, title="SELL BREAKEVEN", message="S2-Scalping: SELL Breakeven! ⚖️")
+alertcondition(enableAlerts and longExitSL, title="BUY LOSS", message="S2-Scalping: BUY SL Hit! ❌")
+alertcondition(enableAlerts and shortExitSL, title="SELL LOSS", message="S2-Scalping: SELL SL Hit! ❌")
